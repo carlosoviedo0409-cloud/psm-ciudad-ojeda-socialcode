@@ -1376,15 +1376,65 @@
       opt.textContent = c.nombre;
       estCarrera.appendChild(opt);
     });
+const FIREBASE_DB_URL = "https://psm-ciudad-ojeda-default-rtdb.firebaseio.com";
+    const DB_RUTA_ESTUDIANTES = `${FIREBASE_DB_URL}/estudiantes.json`;
 
+    let estudiantesCache = [...ESTUDIANTES_INICIALES];
     let cedulaSeleccionada = "32782428";
 
-    function renderPortal() {
-      const estudiantes = loadData(STORAGE_KEYS.estudiantes, ESTUDIANTES_INICIALES);
+    function usarBaseRemota() {
+      return FIREBASE_DB_URL.startsWith("https://") && !FIREBASE_DB_URL.includes("PON_AQUI_");
+    }
+
+    async function obtenerEstudiantesRemotos() {
+      if (!usarBaseRemota()) {
+        return loadData(STORAGE_KEYS.estudiantes, ESTUDIANTES_INICIALES);
+      }
+
+      const resp = await fetch(DB_RUTA_ESTUDIANTES, { cache: "no-store" });
+      if (!resp.ok) throw new Error("No se pudo leer la base de datos remota");
+      const data = await resp.json();
+
+      if (!data) {
+        await fetch(DB_RUTA_ESTUDIANTES, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(ESTUDIANTES_INICIALES)
+        });
+        return [...ESTUDIANTES_INICIALES];
+      }
+
+      return Array.isArray(data) ? data.filter(Boolean) : Object.values(data);
+    }
+
+    async function guardarListaEstudiantesRemota(lista) {
+      saveData(STORAGE_KEYS.estudiantes, lista);
+      if (!usarBaseRemota()) return;
+
+      const resp = await fetch(DB_RUTA_ESTUDIANTES, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(lista)
+      });
+      if (!resp.ok) throw new Error("No se pudo guardar en la base de datos remota");
+    }
+
+    async function sincronizarPortalDesdeNube() {
+      try {
+        estudiantesCache = await obtenerEstudiantesRemotos();
+        renderPortalConLista(estudiantesCache);
+      } catch (err) {
+        renderPortalConLista(estudiantesCache);
+        autoSyncLog.textContent = "Modo local activo; revisa la conexión o reglas de Firebase.";
+      }
+    }
+
+    function renderPortalConLista(estudiantes) {
       const q = buscarEstudiante.value.trim().toLowerCase();
 
       const filtrados = estudiantes.filter(est =>
-        est.nombre.toLowerCase().includes(q) || est.cedula.replace(/\./g, "").includes(q.replace(/\./g, ""))
+        est.nombre.toLowerCase().includes(q) ||
+        String(est.cedula).replace(/\./g, "").includes(q.replace(/\./g, ""))
       );
 
       studentPills.innerHTML = filtrados.map(est => `
@@ -1408,43 +1458,48 @@
       }
 
       const hora = new Date().toLocaleTimeString("es-VE");
-      autoSyncLog.textContent = `Actualización automática verificada a las ${hora} (${estudiantes.length} estudiantes registrados).`;
+      autoSyncLog.textContent = `Actualizado a las ${hora} • ${estudiantes.length} estudiantes • Nube compartida activa.`;
     }
 
     window.seleccionarEstudiante = function(cedula) {
       cedulaSeleccionada = cedula;
-      renderPortal();
+      renderPortalConLista(estudiantesCache);
     };
 
-    buscarEstudiante.addEventListener("input", renderPortal);
+    buscarEstudiante.addEventListener("input", () => renderPortalConLista(estudiantesCache));
 
-    formEstudiante.addEventListener("submit", (e) => {
+    formEstudiante.addEventListener("submit", async (e) => {
       e.preventDefault();
       const nombre = document.getElementById("estNombre").value.trim();
       const cedula = document.getElementById("estCedula").value.trim().replace(/\./g, "");
       const carrera = estCarrera.value;
       const semestre = document.getElementById("estSemestre").value;
 
-      const estudiantes = loadData(STORAGE_KEYS.estudiantes, ESTUDIANTES_INICIALES);
-      const idx = estudiantes.findIndex(item => item.cedula === cedula);
+      const actualLista = await obtenerEstudiantesRemotos().catch(() => estudiantesCache);
+      const idx = actualLista.findIndex(item => String(item.cedula) === cedula);
       const nuevoRegistro = { nombre, cedula, carrera, semestre, estado: "Activo" };
 
       if (idx >= 0) {
-        estudiantes[idx] = nuevoRegistro;
+        actualLista[idx] = nuevoRegistro;
       } else {
-        estudiantes.push(nuevoRegistro);
+        actualLista.push(nuevoRegistro);
       }
 
-      saveData(STORAGE_KEYS.estudiantes, estudiantes);
+      estudiantesCache = actualLista;
       cedulaSeleccionada = cedula;
-      renderPortal();
-      formEstudiante.reset();
+      renderPortalConLista(estudiantesCache);
+
+      try {
+        await guardarListaEstudiantesRemota(actualLista);
+        formEstudiante.reset();
+      } catch (err) {
+        autoSyncLog.textContent = "Guardado local; revisa las reglas de Firebase Realtime Database.";
+      }
     });
 
-    renderPortal();
-
-    // Sincronización automática periódica y entre pestañas
-    setInterval(renderPortal, 8000);
+    sincronizarPortalDesdeNube();
+    setInterval(sincronizarPortalDesdeNube, 4000);
+    
     window.addEventListener("storage", () => {
       renderPortal();
       renderPosts();
