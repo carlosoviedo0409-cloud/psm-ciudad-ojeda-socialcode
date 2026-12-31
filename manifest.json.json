@@ -1,0 +1,17 @@
+{
+  "name": "I.U.P. Santiago Mariño — SocialCode",
+  "short_name": "PSM SocialCode",
+  "description": "Portal académico y de gestión estudiantil para el I.U.P. Santiago Mariño Extensión Ciudad Ojeda.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0F1736",
+  "theme_color": "#0F1736",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230F1736'/%3E%3Crect x='24' y='24' width='144' height='144' rx='24' fill='%23002B6B' stroke='%23FF6B00' stroke-width='6'/%3E%3Cpath d='M48 52H144V140L92 92V140H48V52Z' fill='none' stroke='%23FFFFFF' stroke-width='7'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
